@@ -16,11 +16,9 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            platform: linux
             artifact_name: YT-Downloader-Linux
             binary_path: dist/YT-Downloader
           - os: windows-latest
-            platform: windows
             artifact_name: YT-Downloader-Windows.exe
             binary_path: dist/YT-Downloader.exe
 
@@ -56,8 +54,26 @@ jobs:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.binary_path }}
 
-      - name: Publish to GitHub Release (on tag)
-        if: startsWith(github.ref, 'refs/tags/v')
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Prepare release files
+        run: |
+          mkdir -p dist-release
+          cp release-artifacts/YT-Downloader-Linux/YT-Downloader dist-release/YT-Downloader-Linux
+          cp release-artifacts/YT-Downloader-Windows.exe/YT-Downloader.exe dist-release/YT-Downloader-Windows.exe
+          chmod +x dist-release/YT-Downloader-Linux
+
+      - name: Publish to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.binary_path }}
+          files: |
+            dist-release/YT-Downloader-Linux
+            dist-release/YT-Downloader-Windows.exe
