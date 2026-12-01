@@ -76,27 +76,17 @@ jobs:
 
   build-android:
     runs-on: ubuntu-latest
+    container:
+      image: kivy/buildozer:latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install Buildozer dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk autoconf automake libtool pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev lld patch
-          python -m pip install --upgrade pip
-          pip install "cython<3.0" buildozer
 
       - name: Prepare Kivy entrypoint for Buildozer
         run: cp android_main.py main.py
 
       - name: Build APK with Buildozer
-        run: buildozer android debug
+        run: buildozer -v android debug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
