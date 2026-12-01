@@ -54,8 +54,30 @@ jobs:
           name: ${{ matrix.artifact_name }}
           path: ${{ matrix.binary_path }}
 
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare Kivy entrypoint for Buildozer
+        run: cp android_main.py main.py
+
+      - name: Build APK with Buildozer
+        id: buildozer
+        uses: ArtemSBerg/buildozer-action@v1
+        with:
+          buildozer_version: stable
+          command: buildozer android debug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YT-Downloader-Android.apk
+          path: ${{ steps.buildozer.outputs.filename }}
+
   release:
-    needs: build
+    needs: [build, build-android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -69,6 +91,7 @@ jobs:
           mkdir -p dist-release
           cp release-artifacts/YT-Downloader-Linux/YT-Downloader dist-release/YT-Downloader-Linux
           cp release-artifacts/YT-Downloader-Windows.exe/YT-Downloader.exe dist-release/YT-Downloader-Windows.exe
+          cp release-artifacts/YT-Downloader-Android.apk/*.apk dist-release/YT-Downloader-Android.apk
           chmod +x dist-release/YT-Downloader-Linux
 
       - name: Publish to GitHub Release
@@ -77,3 +100,4 @@ jobs:
           files: |
             dist-release/YT-Downloader-Linux
             dist-release/YT-Downloader-Windows.exe
+            dist-release/YT-Downloader-Android.apk
