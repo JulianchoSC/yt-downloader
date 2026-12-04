@@ -296,14 +296,45 @@ class MainWindow(QMainWindow):
         self.audio_quality_combo.addItem("192 kbps (Estándar)", "192")
         self.audio_quality_combo.addItem("128 kbps (Compacta)", "128")
 
-        grid.addLayout(self._make_field_group("Modo de descarga", self.mode_combo), 0, 0)
-        grid.addLayout(self._make_field_group("Resolución de vídeo", self.resolution_combo), 0, 1)
-        grid.addLayout(self._make_field_group("Formato de vídeo (Contenedor)", self.video_format_combo), 1, 0)
-        grid.addLayout(self._make_field_group("Códec de vídeo", self.video_codec_combo), 1, 1)
-        grid.addLayout(self._make_field_group("Formato de audio", self.audio_format_combo), 2, 0)
-        grid.addLayout(self._make_field_group("Calidad de audio", self.audio_quality_combo), 2, 1)
+        self.export_profile_combo = self._make_combo()
+        self.export_profile_combo.addItem("Estándar (Original)", "standard")
+        self.export_profile_combo.addItem("DaVinci Resolve Compatible", "davinci_resolve")
+
+        self.davinci_fps_combo = self._make_combo()
+        self.davinci_fps_combo.addItem("Original (CFR)", "auto")
+        self.davinci_fps_combo.addItem("23.976 fps (Cine NTSC)", "23.976")
+        self.davinci_fps_combo.addItem("24 fps (Cine)", "24")
+        self.davinci_fps_combo.addItem("25 fps (PAL)", "25")
+        self.davinci_fps_combo.addItem("29.97 fps (NTSC)", "29.97")
+        self.davinci_fps_combo.addItem("30 fps", "30")
+        self.davinci_fps_combo.addItem("50 fps (PAL)", "50")
+        self.davinci_fps_combo.addItem("59.94 fps (NTSC)", "59.94")
+        self.davinci_fps_combo.addItem("60 fps", "60")
+
+        grid.addLayout(self._make_field_group("Perfil de exportación", self.export_profile_combo), 0, 0)
+        grid.addLayout(self._make_field_group("FPS (CFR / DaVinci)", self.davinci_fps_combo), 0, 1)
+        grid.addLayout(self._make_field_group("Modo de descarga", self.mode_combo), 1, 0)
+        grid.addLayout(self._make_field_group("Resolución de vídeo", self.resolution_combo), 1, 1)
+        grid.addLayout(self._make_field_group("Formato de vídeo (Contenedor)", self.video_format_combo), 2, 0)
+        grid.addLayout(self._make_field_group("Códec de vídeo", self.video_codec_combo), 2, 1)
+        grid.addLayout(self._make_field_group("Formato de audio", self.audio_format_combo), 3, 0)
+        grid.addLayout(self._make_field_group("Calidad de audio", self.audio_quality_combo), 3, 1)
 
         options_outer.addLayout(grid)
+
+        self.auto_fix_vfr_checkbox = QCheckBox(
+            "Detectar y convertir VFR a CFR automáticamente (FFprobe + FFmpeg)"
+        )
+        self.auto_fix_vfr_checkbox.setChecked(True)
+        options_outer.addWidget(self.auto_fix_vfr_checkbox)
+
+        self.davinci_info_label = QLabel(
+            "Perfil DaVinci Resolve: exporta en MP4 · H.264 · yuv420p · AAC (48 kHz) · CFR constante."
+        )
+        self.davinci_info_label.setObjectName("BadgeLabel")
+        self.davinci_info_label.setWordWrap(True)
+        self.davinci_info_label.setVisible(False)
+        options_outer.addWidget(self.davinci_info_label)
 
         self.compat_warning_label = QLabel()
         self.compat_warning_label.setStyleSheet("color: #F59E0B; font-size: 11.5px;")
@@ -452,6 +483,9 @@ class MainWindow(QMainWindow):
 
     def _apply_saved_settings(self) -> None:
         self.folder_input.setText(self._settings["output_dir"])
+        _set_combo_by_data(self.export_profile_combo, self._settings.get("export_profile", "standard"))
+        _set_combo_by_data(self.davinci_fps_combo, self._settings.get("davinci_fps", "auto"))
+        self.auto_fix_vfr_checkbox.setChecked(bool(self._settings.get("auto_fix_vfr", True)))
         _set_combo_by_data(self.mode_combo, self._settings.get("mode", "video_audio"))
         _set_combo_by_data(self.resolution_combo, self._settings.get("resolution", "1080"))
         _set_combo_by_data(self.video_format_combo, self._settings.get("video_format", "mp4"))
@@ -464,6 +498,9 @@ class MainWindow(QMainWindow):
         save_settings(
             {
                 "output_dir": self.folder_input.text(),
+                "export_profile": self.export_profile_combo.currentData(),
+                "davinci_fps": self.davinci_fps_combo.currentData(),
+                "auto_fix_vfr": self.auto_fix_vfr_checkbox.isChecked(),
                 "mode": self.mode_combo.currentData(),
                 "resolution": self.resolution_combo.currentData(),
                 "video_format": self.video_format_combo.currentData(),
@@ -484,6 +521,8 @@ class MainWindow(QMainWindow):
         self.cancel_btn.clicked.connect(self._on_cancel_clicked)
 
         for combo in (
+            self.export_profile_combo,
+            self.davinci_fps_combo,
             self.mode_combo,
             self.resolution_combo,
             self.video_format_combo,
@@ -493,6 +532,7 @@ class MainWindow(QMainWindow):
         ):
             combo.currentIndexChanged.connect(self._on_options_changed)
 
+        self.auto_fix_vfr_checkbox.toggled.connect(self._on_options_changed)
         self.theme_combo.currentIndexChanged.connect(self._on_theme_changed)
 
     def _on_theme_changed(self) -> None:
@@ -507,22 +547,29 @@ class MainWindow(QMainWindow):
         self._save_current_settings()
 
     def _update_control_states(self) -> None:
+        profile = self.export_profile_combo.currentData() or "standard"
         mode = self.mode_combo.currentData()
         vfmt = self.video_format_combo.currentData()
         afmt = self.audio_format_combo.currentData()
 
         is_audio_only = mode == "audio_only"
         is_video_only = mode == "video_only"
+        is_davinci = (profile == "davinci_resolve") and (not is_audio_only)
+
+        self.export_profile_combo.setEnabled(not is_audio_only)
+        self.davinci_fps_combo.setEnabled(is_davinci)
+        self.auto_fix_vfr_checkbox.setEnabled((not is_audio_only) and (not is_davinci))
+        self.davinci_info_label.setVisible(is_davinci)
 
         self.resolution_combo.setEnabled(not is_audio_only)
-        self.video_format_combo.setEnabled(not is_audio_only)
-        self.video_codec_combo.setEnabled(not is_audio_only)
+        self.video_format_combo.setEnabled((not is_audio_only) and (not is_davinci))
+        self.video_codec_combo.setEnabled((not is_audio_only) and (not is_davinci))
 
-        self.audio_format_combo.setEnabled(not is_video_only)
-        is_lossless = afmt in ("flac", "wav")
+        self.audio_format_combo.setEnabled((not is_video_only) and (not is_davinci))
+        is_lossless = (not is_davinci) and (afmt in ("flac", "wav"))
         self.audio_quality_combo.setEnabled((not is_video_only) and (not is_lossless))
 
-        if mode == "video_audio" and afmt != "auto":
+        if (not is_davinci) and mode == "video_audio" and afmt != "auto":
             supported = get_compatible_audio_formats(vfmt)
             if afmt not in supported:
                 self.compat_warning_label.setText(
@@ -620,6 +667,9 @@ class MainWindow(QMainWindow):
         if info.available_resolutions:
             top_res = [f"{r}p" for r in info.available_resolutions[:4]]
             badges.append("Resoluciones: " + ", ".join(top_res))
+        if info.available_fps:
+            fps_txt = ", ".join(f"{f}fps" for f in info.available_fps[:3])
+            badges.append("FPS: " + fps_txt)
         if info.available_codecs:
             badges.append("Códecs: " + ", ".join(info.available_codecs))
         if badges:
@@ -682,6 +732,9 @@ class MainWindow(QMainWindow):
             audio_format=self.audio_format_combo.currentData(),
             audio_quality=self.audio_quality_combo.currentData(),
             allow_playlist=self.playlist_checkbox.isChecked(),
+            export_profile=self.export_profile_combo.currentData() or "standard",
+            davinci_fps=self.davinci_fps_combo.currentData() or "auto",
+            auto_fix_vfr=self.auto_fix_vfr_checkbox.isChecked(),
         )
 
         self.progress_bar.setValue(0)

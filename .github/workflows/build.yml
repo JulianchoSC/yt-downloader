@@ -40,6 +40,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
+            ffmpeg \
             libegl1 libgl1 libopengl0 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 \
             libfontconfig1 libfreetype6 libxcb-cursor0 libxcb-icccm4 \
             libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
@@ -86,7 +87,15 @@ jobs:
         run: cp android_main.py main.py
 
       - name: Build APK with Buildozer
-        run: buildozer -v android debug
+        run: |
+          buildozer -v android debug || {
+            P4A_BUILD=".buildozer/android/platform/python-for-android/pythonforandroid/build.py"
+            if [ -f "$P4A_BUILD" ]; then
+              sed -i "s/'-m', 'venv', 'venv'/'-m', 'venv', '--clear', 'venv'/" "$P4A_BUILD"
+              rm -rf .buildozer/android/platform/build-*/build/venv
+            fi
+            buildozer -v android debug
+          }
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

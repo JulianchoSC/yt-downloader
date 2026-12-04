@@ -4,14 +4,17 @@ package.name = ytdownloader
 package.domain = org.julianchosc
 source.dir = .
 source.include_exts = py,png,jpg,kv,atlas,svg
-version = 1.0.7
-requirements = python3,kivy,yt-dlp,openssl,certifi
+source.exclude_dirs = tests,dist,build,.git,.github,__pycache__,.buildozer,bin
+source.exclude_patterns = ui_mainwindow.py,styles.py,downloader.py
+version = 1.1.0
+requirements = python3,kivy,pyjnius,yt-dlp,openssl,certifi,charset_normalizer==3.3.2
 orientation = portrait
 fullscreen = 0
-android.permissions = INTERNET,WRITE_EXTERNAL_STORAGE,READ_EXTERNAL_STORAGE
+android.permissions = INTERNET,ACCESS_NETWORK_STATE,WAKE_LOCK,POST_NOTIFICATIONS,WRITE_EXTERNAL_STORAGE,READ_EXTERNAL_STORAGE
 android.api = 33
 android.minapi = 24
-android.archs = arm64-v8a
+android.archs = arm64-v8a, x86_64
+android.allow_backup = True
 android.accept_sdk_license = True
 
 [buildozer]
